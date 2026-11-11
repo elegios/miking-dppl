@@ -90,9 +90,9 @@ lang TransformDist = TransformDistBase + InferenceInterface
   | DTruncatedExponential { rate = rate, upper = upper } ->
     let cname = _getConExn "DistTruncatedExponential" (_getLangEnvExn "RuntimeDist" env.env) in
     i (nconapp_ cname (i (autoty_record_ [("rate", rate), ("upper", upper)])))
-  | DUniform { a = a, b = b } ->
+  | DUniform { alpha = a, beta = b } ->
     let cname = _getConExn "DistUniform" (_getLangEnvExn "RuntimeDist" env.env) in
-    i (nconapp_ cname (i (autoty_record_ [("a", a), ("b", b)])))
+    i (nconapp_ cname (i (autoty_record_ [("alpha", a), ("beta", b)])))
   | DDiscreteRange { lower = lower, upper = upper } ->
     let cname = _getConExn "DistDiscreteRange" (_getLangEnvExn "RuntimeDist" env.env) in
     i (nconapp_ cname (i (autoty_record_ [("lower", lower), ("upper", upper)])))

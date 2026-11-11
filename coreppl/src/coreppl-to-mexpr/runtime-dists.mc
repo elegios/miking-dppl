@@ -69,8 +69,8 @@ end
 
   ------------------------------------------------------------------------------
   -- From there, and on any part of the code that involves distribution
-  -- implementations, the distributions are sorted alphabetically 
-  -- by their names. It would be appreciated if you could keep it that way 
+  -- implementations, the distributions are sorted alphabetically
+  -- by their names. It would be appreciated if you could keep it that way
   -- for future implementations
   ------------------------------------------------------------------------------
 
@@ -94,11 +94,11 @@ lang RuntimeDistElementary = RuntimeDistBase
   | DistPoisson {lambda : Float}
   | DistTreeInferenceCategorical {p:[Float], pairSets: [[Int]]}
   | DistTruncatedExponential {rate : Float, upper : Float}
-  | DistUniform {a : Float, b : Float}
+  | DistUniform {alpha : Float, beta : Float}
   | DistDiscreteRange {lower : Int, upper : Int}
   | DistReciprocal {a: Float, b: Float}
   | DistWiener {cps : Bool, a : ()}
- 
+
   sem sample +=
   | DistBernoulli t -> unsafeCoerce (bernoulliSample t.p)
   | DistBeta t -> unsafeCoerce (betaSample t.alpha t.beta)
@@ -121,9 +121,9 @@ lang RuntimeDistElementary = RuntimeDistBase
     if leqf t.rate 0. then error "rate in TruncatedExponential should be positive" else
     -- Inverse transform sampling from truncated exponential CDF
     let p = subf 1. (exp (negf (mulf t.rate t.upper))) in
-    let u = uniformContinuousSample 0. 1. in
+    let u = uniformSample 0. 1. in
     unsafeCoerce (divf (negf (log (subf 1. (mulf u p)))) t.rate)
-  | DistUniform t -> unsafeCoerce (uniformContinuousSample t.a t.b)
+  | DistUniform t -> unsafeCoerce (uniformSample t.alpha t.beta)
   | DistDiscreteRange t -> unsafeCoerce (discreteRangeSample t.lower t.upper)
   | DistReciprocal t -> unsafeCoerce (reciprocalSample t.a t.b)
   | DistWiener {cps = false, a = a} -> unsafeCoerce (wienerSample a)
@@ -152,7 +152,7 @@ lang RuntimeDistElementary = RuntimeDistBase
     let tail = exp (negf (mulf t.rate t.upper)) in
     unsafeCoerce
       (subf (divf 1. t.rate) (divf (mulf t.upper tail) (subf 1. tail)))
-  | DistUniform t -> unsafeCoerce (divf (addf t.a t.b) 2.)
+  | DistUniform t -> unsafeCoerce (divf (addf t.alpha t.beta) 2.)
   | DistDiscreteRange t -> unsafeCoerce (divf (int2float (addi t.lower t.upper)) 2.)
   | DistReciprocal t -> unsafeCoerce (divf (subf t.a t.b) (log (divf t.a t.b)))
   | DistWiener _ -> error "expectation undefined for the Wiener process"
@@ -186,7 +186,7 @@ lang RuntimeDistElementary = RuntimeDistBase
       if ltf x 0. then negf inf
       else if gtf x t.upper then negf inf
       else subf (subf (log t.rate) (mulf t.rate x)) logNorm)
-  | DistUniform t -> unsafeCoerce (uniformContinuousLogPdf t.a t.b)
+  | DistUniform t -> unsafeCoerce (uniformLogPdf t.alpha t.beta)
   | DistDiscreteRange t -> unsafeCoerce (discreteRangeLogPmf t.lower t.upper)
   | DistReciprocal t -> unsafeCoerce (reciprocalLogPdf t.a t.b)
   | DistWiener _ -> error "logObserve undefined for the Wiener process"
@@ -295,7 +295,7 @@ lang RuntimeDistEmpirical = RuntimeDistBase
     -- than the chosen value. The sample at this index is returned. Note that
     -- we use the final cumulative weight rather than 1 for y, to prevent
     -- rounding errors from skewing the probability of the last sample.
-    let x = uniformContinuousSample 0.0 (last t.cumulativeWeights) in
+    let x = uniformSample 0.0 (last t.cumulativeWeights) in
 
     -- NOTE(larshum, 2023-05-03): The sampled value 'x' cannot be greater than
     -- the last element of the sequence of cumulative weights, so we should
