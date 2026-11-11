@@ -1527,7 +1527,7 @@ let pplKeywords = [
   "assume", "observe", "weight", "resample", "cancel",
   "Bernoulli", "Beta", "Binomial", "Categorical", "ChiSquare", "Dirichlet",
   "Empirical", "Exponential", "Gamma", "Normal", "Geometric", "Multinomial",
-  "Poisson", "TruncatedExponential", "Uniform", "UniformDiscrete", "Reciprocal",
+  "Poisson", "TruncatedExponential", "Uniform", "DiscreteRange", "Reciprocal",
   "Wiener"
 ]
 
