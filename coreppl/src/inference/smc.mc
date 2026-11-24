@@ -48,8 +48,8 @@ lang Resample = Ast + PrettyPrint + Eq + Sym + ANF + TypeLift + TypeCheck + AstT
     TmResample { t with ty = symbolizeType env t.ty }
 
   -- Type check
-  sem typeCheckExpr (env : TCEnv) =
-  | TmResample t -> TmResample { t with ty = tyWithInfo t.info tyunit_ }
+  sem typeCheckExpr (env : TCEnv) ty +=
+  | TmResample t -> _checkInferred env ty (TmResample { t with ty = tyWithInfo t.info tyunit_ })
 
   sem normalize (k : Expr -> Expr) =
   | TmResample t -> k (TmResample t)

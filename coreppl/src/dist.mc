@@ -154,8 +154,8 @@ lang Dist = PrettyPrint + Eq + Sym + TypeCheck + ANF + TypeLift +
   | (TyDist l, TyDist r) -> cmpType l.ty r.ty
 
   -- Type checking
-  sem typeCheckExpr (env : TCEnv) =
-  | TmDist t ->
+  sem typeCheckExpr (env : TCEnv) ty +=
+  | TmDist t -> _checkInferred env ty (
     match distTy t.info t.dist with (vars, paramTys, ty) in
     -- NOTE(oerikss, 2024-10-18): We gather the parameter types and the support
     -- type in an arrow type so that we can instantiate all type variables.
@@ -174,14 +174,14 @@ lang Dist = PrettyPrint + Eq + Sym + TypeCheck + ANF + TypeLift +
         smapAccumL_Dist_Expr
           (lam tys. lam p.
             match tys with [ty] ++ tys then
-              let p = typeCheckExpr env p in
+              let p = typeInferExpr env p in
               unify env [t.info, infoTm p] ty (tyTm p); (tys, p)
             else error "Illformed distribution parameter type")
           paramTys t.dist
         with (_, dist)
       in
       TmDist { t with ty = TyDist { info = t.info, ty = ty }, dist = dist }
-    else error "impossible"
+    else error "impossible")
 
   sem unifyBase : all u. Unifier u -> UnifyEnv -> (Type, Type) -> u
   sem unifyBase u env =

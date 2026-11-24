@@ -1,0 +1,516 @@
+include "common.mc"
+include "string.mc"
+include "bool.mc"
+include "float.mc"
+include "int.mc"
+include "seq.mc"
+include "map.mc"
+include "basic-types.mc"
+include "ext/dist-ext.mc"
+include "gadt.mc"
+include "mexpr/compute-graph/runtime.mc"
+include "coreppl::graph-experiment/distributions.mc"
+include "coreppl::graph-experiment/graph-runtime.mc"
+
+include "../../models/diversification-models/phylo.mc"
+include "../../models/diversification-models/crbd.dppl"
+
+-- A smoke test for `./main.mc`: a small model, and a driver that
+-- answers its events.
+
+let model = lam.
+  let p = assume (Beta 2.0 2.0) in
+  let coin = assume (Bernoulli p) in
+  observe true (Bernoulli p);
+  let x =
+    if coin then
+      let x = assume (Gaussian 0.0 1.0) in
+      weight (negf (mulf x x));
+      x
+    else 0.0 in
+  (p, x)
+
+-- Answers events, sampling on create and on update if the
+-- distribution changed, and otherwise resampling with probability
+-- `resampleProb`. Adds the log-weight of each `LogObserve` and
+-- `LogWeight` to `w`. Every event of the graph is visited on each
+-- update, so `w` ends up as the total log-weight.
+recursive let drive = lam resampleProb. lam w. lam step.
+    use DistributionsImpl in
+    let addWeight = lam x. modref w (addf (deref w) x) in
+    switch step
+    case GraphCreateEvent {event = event, cont = cont} then
+      switch event
+      case Assume {dist = d} then
+        let eq = tyEqUnpackEq d in
+        let dist = tyEqUnpackVal d in
+        let x = graphSample dist in
+        drive resampleProb w (cont (coerce (tyEqFlip eq) (graphLogObserve x dist)) x)
+      case LogObserve {dist = d, value = value} then
+        let eq = tyEqUnpackEq d in
+        addWeight (graphLogObserve value (tyEqUnpackVal d));
+        drive resampleProb w (cont (coerce (tyEqFlip (tyEqL eq)) ()) (coerce (tyEqFlip (tyEqR eq)) ()))
+      case LogWeight {w = x} then
+        let eq = tyEqUnpackEq x in
+        addWeight (tyEqUnpackVal x);
+        drive resampleProb w (cont (coerce (tyEqFlip (tyEqL eq)) ()) (coerce (tyEqFlip (tyEqR eq)) ()))
+      end
+    case GraphUpdateEvent {event = event, localState = localState, updated = updated, cont = cont} then
+      switch event
+      case Assume {dist = d} then
+        let eq = tyEqUnpackEq d in
+        let dist = tyEqUnpackVal d in
+        if or updated (ltf (uniformSample ()) resampleProb) then
+          let x = graphSample dist in
+          drive resampleProb w (cont (coerce (tyEqFlip eq) (graphLogObserve x dist)) (Update x))
+        else
+          drive resampleProb w (cont localState (Keep ()))
+      case LogObserve {dist = d, value = value} then
+        addWeight (graphLogObserve value (tyEqUnpackVal d));
+        drive resampleProb w (cont localState (Keep ()))
+      case LogWeight {w = x} then
+        addWeight (tyEqUnpackVal x);
+        drive resampleProb w (cont localState (Keep ()))
+      end
+    case GraphDeleteEvent _ then
+      error "Unexpected delete event, events in modelGraph have no delete"
+    case GraphDone {result = result, updated = updated, startUpdate = startUpdate} then
+      (result, updated, startUpdate)
+    end
+end
+
+mexpr
+
+use DistributionsImpl in
+
+-- === Helpers for presenting runs ===
+
+type InferFunction x in
+-- NOTE(vipa, 2026-11-25): Typically an MCMC method
+con IFEqualWeight : all x. ((() -> GraphStep x) -> [x]) -> InferFunction x in
+-- NOTE(vipa, 2026-11-25): Typically an SMC method
+con IFWithWeight : all x. ((() -> GraphStep x) -> [(Float, x)]) -> InferFunction x in
+
+let mkMcmcMethod
+  : all config. all x. String
+  -> (config -> (() -> GraphStep x) -> [x])
+  -> config
+  -> (String, InferFunction x)
+  = lam label. lam method. lam config.
+    (label, IFEqualWeight (method config)) in
+
+let mkSmcMethod
+  : all config. all x. String
+  -> (config -> (() -> GraphStep x) -> [(Float, x)])
+  -> config
+  -> (String, InferFunction x)
+  = lam label. lam method. lam config.
+    (label, IFWithWeight (method config)) in
+
+let summarize
+  : all x. (String, () -> GraphStep x) -- A labelled model
+  -> ([(Float, x)] -> [String]) -- A way to display the result
+  -> [(String, InferFunction x)] -- A bunch of (labelled) inference methods
+  -> ()
+  = lam model. lam showData. lam methods.
+    printLn (join ["=== ", model.0, " ==="]);
+    let labelWidth = foldl (lam acc. lam m. maxi acc (length m.0)) 0 methods in
+    let padRight = lam width. lam str. concat str (make (subi width (length str)) ' ') in
+    let padLeft = lam width. lam str. concat (make (subi width (length str)) ' ') str in
+    let showMs = lam ms.
+      let tenths = roundfi (mulf ms 10.0) in
+      join [int2string (divi tenths 10), ".", int2string (modi tenths 10)] in
+    let timed = lam f.
+      let start = wallTimeMs () in
+      let res = f () in
+      (subf (wallTimeMs ()) start, res) in
+    let runMethod = lam method.
+      match method with (label, inferFunction) in
+      match
+        switch inferFunction
+        case IFEqualWeight f then
+          match timed (lam. f model.1) with (time, samples) in
+          (time, map (lam x. (0.0, x)) samples)
+        case IFWithWeight f then timed (lam. f model.1)
+        end
+      with (time, res) in
+      -- "99999.9" fits times below 100 seconds
+      printLn (join [padRight labelWidth label, " ", padLeft 7 (showMs time), "ms"]);
+      iter (lam line. printLn (concat "  " line)) (showData res) in
+    iter runMethod methods;
+    printLn "" in
+
+-- Ways to display results. The `Float`s are log-weights, `0.0` for
+-- MCMC samples.
+
+-- The weights, normalized to sum to 1
+let normalizedWeights : all x. [(Float, x)] -> [Float] = lam res.
+  let maxW = foldl (lam acc. lam r. maxf acc r.0) (negf inf) res in
+  let ws = map (lam r. exp (subf r.0 maxW)) res in
+  let total = foldl addf 0.0 ws in
+  map (lam w. divf w total) ws in
+
+let showNothing : all x. [(Float, x)] -> [String] = lam. [] in
+
+-- The number of samples and the effective sample size
+let showCount : all x. [(Float, x)] -> [String] = lam res.
+  let ws = normalizedWeights res in
+  let ess = divf 1.0 (foldl (lam acc. lam w. addf acc (mulf w w)) 0.0 ws) in
+  [ concat "samples: " (int2string (length res))
+  , concat "ess: " (float2string ess)
+  ] in
+
+-- Weighted mean and variance of `f`
+let showMeanVar : all x. (x -> Float) -> [(Float, x)] -> [String] = lam f. lam res.
+  let ws = normalizedWeights res in
+  let vs = map (lam r. f r.1) res in
+  let mean = foldl2 (lam acc. lam w. lam v. addf acc (mulf w v)) 0.0 ws vs in
+  let var = foldl2
+    (lam acc. lam w. lam v. let d = subf v mean in addf acc (mulf w (mulf d d)))
+    0.0 ws vs in
+  [ concat "mean: " (float2string mean)
+  , concat "variance: " (float2string var)
+  ] in
+
+-- Weighted quantiles of `f`, e.g., `[0.05, 0.5, 0.95]`
+let showQuantiles : all x. (x -> Float) -> [Float] -> [(Float, x)] -> [String]
+  = lam f. lam qs. lam res.
+    let sorted = sort (lam a. lam b. cmpf a.1 b.1)
+      (zip (normalizedWeights res) (map (lam r. f r.1) res)) in
+    let quantile = lam q.
+      recursive let work = lam acc. lam rest.
+        match rest with [(w, v)] ++ rest then
+          let acc = addf acc w in
+          if or (geqf acc q) (null rest) then v else work acc rest
+        else nan in
+      work 0.0 sorted in
+    let showPercent = lam q.
+      let pct = mulf q 100.0 in
+      if eqf (int2float (roundfi pct)) pct then int2string (roundfi pct) else float2string pct in
+    map
+      (lam q. join ["q", showPercent q, "%: ", float2string (quantile q)])
+      qs in
+
+type Align in
+con AlignLeft : () -> Align in
+con AlignRight : () -> Align in
+-- Align on the '.', or the end of the cell if there is none
+con AlignDot : () -> Align in
+
+-- Pads each cell to the width of its column, according to `aligns`,
+-- then joins each row with spaces
+let alignColumns : [Align] -> [[String]] -> [String] = lam aligns. lam rows.
+  let splitDot = lam str.
+    match index (eqc '.') str with Some i then splitAt str i else (str, "") in
+  -- The widest cell, and the widest parts before and from the '.'
+  let addRow = lam widths. lam row.
+    zipWith
+      (lam w. lam str.
+        match splitDot str with (before, after) in
+        (maxi w.0 (length str), maxi w.1 (length before), maxi w.2 (length after)))
+      widths row in
+  let widths = foldl addRow (map (lam. (0, 0, 0)) aligns) rows in
+  let padL = lam width. lam str. concat (make (subi width (length str)) ' ') str in
+  let padR = lam width. lam str. concat str (make (subi width (length str)) ' ') in
+  let cell = lam i. lam str.
+    match get widths i with (width, before, after) in
+    switch get aligns i
+    case AlignLeft _ then padR width str
+    case AlignRight _ then padL width str
+    case AlignDot _ then
+      match splitDot str with (b, a) in
+      concat (padL before b) (padR after a)
+    end in
+  -- The last cell is padded as well, which would leave trailing spaces
+  let trimEnd = lam str.
+    recursive let work = lam i.
+      if and (gti i 0) (eqc (get str (subi i 1)) ' ') then work (subi i 1) else i in
+    subsequence str 0 (work (length str)) in
+  map (lam row. trimEnd (strJoin " " (mapi cell row))) rows in
+
+-- A weighted histogram of `f` with `buckets` equal buckets between `lo`
+-- and `hi`, as text bars scaled to the largest bucket. Values outside
+-- the range are summarized on separate lines.
+let showHistogram : all x. (x -> Float) -> Float -> Float -> Int -> [(Float, x)] -> [String]
+  = lam f. lam lo. lam hi. lam buckets. lam res.
+    let barWidth = 40 in
+    let size = divf (subf hi lo) (int2float buckets) in
+    let addSample = lam acc. lam w. lam v.
+      match acc with (below, above, counts) in
+      if ltf v lo then (addf below w, above, counts) else
+      if geqf v hi then (below, addf above w, counts) else
+      let i = mini (subi buckets 1) (floorfi (divf (subf v lo) size)) in
+      (below, above, set counts i (addf (get counts i) w)) in
+    match foldl2 addSample (0.0, 0.0, make buckets 0.0)
+      (normalizedWeights res) (map (lam r. f r.1) res)
+    with (below, above, counts) in
+    let maxCount = foldl maxf 0.0 counts in
+    let bar = lam w.
+      if eqf maxCount 0.0 then "" else
+      make (roundfi (mulf (int2float barWidth) (divf w maxCount))) '#' in
+    let row = lam i. lam w.
+      let from = addf lo (mulf (int2float i) size) in
+      [ join ["[", float2string from, ", ", float2string (addf from size), ")"]
+      , float2string w
+      , bar w
+      ] in
+    alignColumns [AlignLeft (), AlignDot (), AlignLeft ()] (join
+      [ if gtf below 0.0 then [["below range", float2string below, ""]] else []
+      , mapi row counts
+      , if gtf above 0.0 then [["above range", float2string above, ""]] else []
+      ]) in
+
+-- The total weight of each distinct value, for discrete values
+let showFrequencies : all x. (x -> x -> Int) -> (x -> String) -> [(Float, x)] -> [String]
+  = lam cmp. lam show. lam res.
+    let freqs = foldl2 (lam acc. lam w. lam r. mapInsertWith addf r.1 w acc)
+      (mapEmpty cmp) (normalizedWeights res) res in
+    alignColumns [AlignLeft (), AlignDot ()]
+      (map (lam b. [concat (show b.0) ":", float2string b.1]) (mapBindings freqs)) in
+
+-- The first `n` samples and their log-weights
+let showSamples : all x. Int -> (x -> String) -> [(Float, x)] -> [String]
+  = lam n. lam show. lam res.
+    map (lam r. join [show r.1, " (log-weight ", float2string r.0, ")"])
+      (subsequence res 0 n) in
+
+-- The lines of several ways to display results
+let showAll : all x. [[(Float, x)] -> [String]] -> [(Float, x)] -> [String]
+  = lam shows. lam res. join (map (lam f. f res) shows) in
+
+-- === Inference methods ===
+
+type SimpMcmc x =
+  { numAssumes : Int
+  , logW : Float
+  , startUpdate : () -> GraphStep x
+  , result : x
+  } in
+
+let simpleTraceMcmc =
+  -- The returned float is the log correction factor from reused assumes
+  recursive let postRedraw : all x. Int -> Float -> Float -> GraphStep x -> (Float, SimpMcmc x)
+    = lam count. lam logW. lam logCorrection. lam step. switch step
+      case GraphCreateEvent x then
+        switch x.event
+        case Assume e then
+          let eq = tyEqUnpackEq e.dist in
+          let dist = tyEqUnpackVal e.dist in
+          let draw = graphSample dist in
+          let w = graphLogObserve draw dist in
+          postRedraw (addi count 1) logW logCorrection (x.cont (coerce (tyEqFlip eq) w) draw)
+        case LogObserve e then
+          let eq = tyEqUnpackEq e.dist in
+          let dist = tyEqUnpackVal e.dist in
+          let value = coerce tyEq e.value in
+          postRedraw count (addf logW (graphLogObserve value dist)) logCorrection
+            (x.cont (coerce (tyEqFlip (tyEqL eq)) ()) (coerce (tyEqFlip (tyEqR eq)) ()))
+        case LogWeight e then
+          let eq = tyEqUnpackEq e.w in
+          let w = tyEqUnpackVal e.w in
+          postRedraw count (addf logW w) logCorrection
+            (x.cont (coerce (tyEqFlip (tyEqL eq)) ()) (coerce (tyEqFlip (tyEqR eq)) ()))
+        end
+      case GraphUpdateEvent x then
+        switch x.event
+        case Assume e then
+          if x.updated then
+            let eq = tyEqUnpackEq e.dist in
+            let dist = tyEqUnpackVal e.dist in
+            let w = graphLogObserve x.prevReturn dist in
+            let logCorrection = addf logCorrection (subf w (coerce eq x.localState)) in
+            postRedraw (addi count 1) logW logCorrection (x.cont (coerce (tyEqFlip eq) w) (Keep ()))
+          else postRedraw (addi count 1) logW logCorrection (x.cont x.localState (Keep ()))
+        case LogObserve e then
+          let eq = tyEqUnpackEq e.dist in
+          let dist = tyEqUnpackVal e.dist in
+          let value = coerce tyEq e.value in
+          postRedraw count (addf logW (graphLogObserve value dist)) logCorrection
+            (x.cont (coerce (tyEqFlip (tyEqL eq)) ()) (Keep ()))
+        case LogWeight e then
+          let eq = tyEqUnpackEq e.w in
+          let w = tyEqUnpackVal e.w in
+          postRedraw count (addf logW w) logCorrection
+            (x.cont (coerce (tyEqFlip (tyEqL eq)) ()) (Keep ()))
+        end
+      case GraphDone x then
+        ( logCorrection
+        , {numAssumes = count, logW = logW, startUpdate = x.startUpdate, result = x.result}
+        )
+      end
+  in
+
+  let preRedraw : all x. Int -> GraphStep x -> (Float, SimpMcmc x)
+    = lam target. lam step.
+      recursive let work = lam count. lam logW. lam logCorrection. lam step. switch step
+        case GraphCreateEvent _ then
+          error "Got a `GraphCreateEvent` before any assume was changed, should be impossible."
+        case GraphUpdateEvent x then
+          switch x.event
+          case Assume e then
+            if eqi target count then
+              let eq = tyEqUnpackEq e.dist in
+              let dist = tyEqUnpackVal e.dist in
+              let draw = graphSample dist in
+              let w = graphLogObserve draw dist in
+              postRedraw (addi count 1) logW logCorrection (x.cont (coerce (tyEqFlip eq) w) (Update draw))
+            else if x.updated then
+              let eq = tyEqUnpackEq e.dist in
+              let dist = tyEqUnpackVal e.dist in
+              let w = graphLogObserve x.prevReturn dist in
+              let logCorrection = addf logCorrection (subf w (coerce eq x.localState)) in
+              work (addi count 1) logW logCorrection (x.cont (coerce (tyEqFlip eq) w) (Keep ()))
+            else work (addi count 1) logW logCorrection (x.cont x.localState (Keep ()))
+          case LogObserve e then
+            let eq = tyEqUnpackEq e.dist in
+            let dist = tyEqUnpackVal e.dist in
+            let value = coerce tyEq e.value in
+            work count (addf logW (graphLogObserve value dist)) logCorrection
+              (x.cont (coerce (tyEqFlip (tyEqL eq)) ()) (Keep ()))
+          case LogWeight e then
+            let eq = tyEqUnpackEq e.w in
+            let w = tyEqUnpackVal e.w in
+            work count (addf logW w) logCorrection
+              (x.cont (coerce (tyEqFlip (tyEqL eq)) ()) (Keep ()))
+          end
+        case GraphDone _ then
+          error "Got `GraphDone` before any assume was changed, bad index."
+        end
+      in work 0 0.0 0.0 step
+  in
+
+  -- Redraws a single, uniformly chosen, `Assume`. The correction
+  -- includes the probability of choosing it, and of choosing it again
+  -- in the reverse direction.
+  let redrawOne : all x. SimpMcmc x -> (Float, SimpMcmc x)
+    = lam mcmc.
+      let target = uniformDiscreteSample 0 (subi mcmc.numAssumes 1) in
+      match preRedraw target (mcmc.startUpdate ()) with (logCorrection, newMcmc) in
+      let logCorrection = addf logCorrection
+        (subf (log (int2float mcmc.numAssumes)) (log (int2float newMcmc.numAssumes))) in
+      (logCorrection, newMcmc)
+  in
+
+  -- Like `postRedraw`, but redraws every `Assume` from its prior. The
+  -- proposal is then the prior, so there's no correction factor.
+  let redrawAll : all x. SimpMcmc x -> (Float, SimpMcmc x)
+    = lam mcmc.
+      recursive let work = lam count. lam logW. lam logCorrection. lam step. switch step
+        case GraphCreateEvent x then
+          switch x.event
+          case Assume e then
+            let eq = tyEqUnpackEq e.dist in
+            let dist = tyEqUnpackVal e.dist in
+            let draw = graphSample dist in
+            let w = graphLogObserve draw dist in
+            work (addi count 1) logW logCorrection (x.cont (coerce (tyEqFlip eq) w) draw)
+          case LogObserve e then
+            let eq = tyEqUnpackEq e.dist in
+            let dist = tyEqUnpackVal e.dist in
+            let value = coerce tyEq e.value in
+            work count (addf logW (graphLogObserve value dist)) logCorrection
+              (x.cont (coerce (tyEqFlip (tyEqL eq)) ()) (coerce (tyEqFlip (tyEqR eq)) ()))
+          case LogWeight e then
+            let eq = tyEqUnpackEq e.w in
+            let w = tyEqUnpackVal e.w in
+            work count (addf logW w) logCorrection
+              (x.cont (coerce (tyEqFlip (tyEqL eq)) ()) (coerce (tyEqFlip (tyEqR eq)) ()))
+          end
+        case GraphUpdateEvent x then
+          switch x.event
+          case Assume e then
+            let eq = tyEqUnpackEq e.dist in
+            let dist = tyEqUnpackVal e.dist in
+            let draw = graphSample dist in
+            let w = graphLogObserve draw dist in
+            work (addi count 1) logW logCorrection (x.cont (coerce (tyEqFlip eq) w) (Update draw))
+          case LogObserve e then
+            let eq = tyEqUnpackEq e.dist in
+            let dist = tyEqUnpackVal e.dist in
+            let value = coerce tyEq e.value in
+            work count (addf logW (graphLogObserve value dist)) logCorrection
+              (x.cont (coerce (tyEqFlip (tyEqL eq)) ()) (Keep ()))
+          case LogWeight e then
+            let eq = tyEqUnpackEq e.w in
+            let w = tyEqUnpackVal e.w in
+            work count (addf logW w) logCorrection
+              (x.cont (coerce (tyEqFlip (tyEqL eq)) ()) (Keep ()))
+          end
+        case GraphDone x then
+          ( logCorrection
+          , {numAssumes = count, logW = logW, startUpdate = x.startUpdate, result = x.result}
+          )
+        end
+      in work 0 0.0 0.0 (mcmc.startUpdate ())
+  in
+
+  let mcmcStep : all x. (SimpMcmc x -> (Float, SimpMcmc x)) -> SimpMcmc x -> SimpMcmc x
+    = lam step. lam mcmc.
+      match step mcmc with (logCorrection, newMcmc) in
+      let logAcceptProb = minf 0.0 (addf logCorrection (subf newMcmc.logW mcmc.logW)) in
+      if bernoulliSample (exp logAcceptProb)
+      then newMcmc
+      else mcmc
+  in
+
+  recursive let mcmcInitFrom : all x. Int -> GraphStep x -> Option (SimpMcmc x)
+    = lam maxTries. lam start.
+      match maxTries with 0 then None () else
+      let mcmc = (postRedraw 0 0.0 0.0 start).1 in
+      if or (eqf mcmc.logW (negf inf)) (isNaN mcmc.logW)
+      then mcmcInitFrom (subi maxTries 1) start
+      else Some mcmc
+  in
+
+  let doInfer : all x. {iterations : Int, globalProb : Float, maxTries : Int} -> (() -> GraphStep x) -> [x]
+    = lam config. lam init.
+      let iterations = config.iterations in
+      match mcmcInitFrom config.maxTries (init ()) with Some mcmc then
+        recursive let work = lam acc. lam iterations. lam mcmc.
+          match iterations with 0 then acc else
+          let newMcmc = if bernoulliSample config.globalProb
+            then mcmcStep redrawAll mcmc
+            else mcmcStep redrawOne mcmc in
+          work (snoc acc newMcmc.result) (subi iterations 1) newMcmc
+        in work [] iterations mcmc -- We throw away the starting point
+      else []
+  in
+
+  mkMcmcMethod "simpleTraceMcmc" doInfer
+in
+
+
+-- === Models ===
+
+let coin =
+  let model = lam.
+    let p = assume (Beta 1.0 1.0) in
+    iter
+      (lam f. observe f (Bernoulli p))
+      [true, true, false, true, false, true, true];
+    p in
+  ("coin", modelGraph model)
+in
+
+let crbd =
+  let alcedinidae = Node {left = Node {left = Node {left = Node {left = Leaf {age = 0.0}, right = Leaf {age = 0.0}, age = 5.635787971}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Leaf {age = 0.0}, age = 4.788021775}, age = 7.595901077}, age = 9.436625313}, age = 12.344087935000001}, right = Node {left = Node {left = Leaf {age = 0.0}, right = Node {left = Node {left = Leaf {age = 0.0}, right = Leaf {age = 0.0}, age = 3.934203877}, right = Node {left = Node {left = Leaf {age = 0.0}, right = Leaf {age = 0.0}, age = 3.151799953}, right = Node {left = Leaf {age = 0.0}, right = Leaf {age = 0.0}, age = 5.054547857}, age = 6.284896356999999}, age = 7.815689970999999}, age = 10.32243059}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Leaf {age = 0.0}, age = 1.519406055}, age = 4.987038163}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Node {left = Leaf {age = 0.0}, right = Leaf {age = 0.0}, age = 0.6302632958}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Leaf {age = 0.0}, age = 1.962579854}, age = 3.732932004}, age = 5.5933070698}, age = 6.096453021}, age = 8.265483252}, age = 10.86835485}, age = 12.551924091}, age = 13.472886809}, right = Node {left = Node {left = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Leaf {age = 0.0}, age = 4.534421013}, age = 12.46869821}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Leaf {age = 0.0}, age = 6.306427821}, age = 9.40050129}, age = 13.85876825}, age = 20.68766993}, age = 22.82622451}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Leaf {age = 0.0}, age = 4.220057646}, age = 8.451051062}, age = 11.54072627}, age = 15.28839572}, right = Node {left = Node {left = Node {left = Leaf {age = 0.0}, right = Leaf {age = 0.0}, age = 8.614086751}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Node {left = Leaf {age = 0.0}, right = Leaf {age = 0.0}, age = 0.9841688636}, right = Node {left = Leaf {age = 0.0}, right = Leaf {age = 0.0}, age = 1.04896206}, age = 1.7140599232}, age = 3.786162534}, age = 8.788450495}, age = 11.05846217}, age = 15.008504768}, right = Node {left = Node {left = Leaf {age = 0.0}, right = Leaf {age = 0.0}, age = 11.15685875}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Node {left = Leaf {age = 0.0}, right = Leaf {age = 0.0}, age = 1.900561313}, age = 3.100150132}, age = 6.043650727}, age = 12.38252513}, age = 12.61785812}, age = 15.396725736}, age = 16.828404506}, age = 20.368109703000002}, age = 23.74299959}, age = 32.145876657}, age = 34.940139089} in
+  let alcedinidaeRho = 0.5684210526315789 in
+
+  let model = lam. crbd alcedinidae alcedinidaeRho in
+  ("crbd-alcedinidae", modelGraph model)
+in
+
+
+-- === Runs ===
+
+summarize coin
+  (showAll [showMeanVar (lam p. p), showHistogram (lam p. p) 0.0 1.0 10])
+  [ simpleTraceMcmc {iterations = 1000, globalProb = 0.1, maxTries = 1}
+  ];
+
+summarize crbd
+  (showAll [showCount, showMeanVar (lam l. l), showQuantiles (lam l. l) [0.05, 0.5, 0.95]])
+  [ simpleTraceMcmc {iterations = 1000, globalProb = 0.1, maxTries = 1000}
+  ];
+
+()

@@ -48,8 +48,8 @@ lang PIMHMethod = InferMethodBase
   sem typeCheckInferMethod env info sampleType =
   | PIMH x ->
     let int = TyInt {info = info} in
-    let iterations = typeCheckExpr env x.iterations in
-    let particles = typeCheckExpr env x.particles in
+    let iterations = typeInferExpr env x.iterations in
+    let particles = typeInferExpr env x.particles in
     unify env [info, infoTm iterations] int (tyTm iterations);
     unify env [info, infoTm particles] int (tyTm particles);
     PIMH {x with iterations = iterations, particles = particles}

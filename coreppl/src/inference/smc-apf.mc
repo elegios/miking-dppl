@@ -72,13 +72,13 @@ lang APFMethod = InferMethodBase
   | APF x ->
     let int = TyInt {info = info} in
     let bool = TyBool {info = info} in
-    let particles = typeCheckExpr env x.particles in
+    let particles = typeInferExpr env x.particles in
     unify env [info, infoTm particles] int (tyTm particles);
-    let subsample = typeCheckExpr env x.subsample in
+    let subsample = typeInferExpr env x.subsample in
     unify env [info, infoTm subsample] bool (tyTm subsample);
-    let subsampleSize = typeCheckExpr env x.subsampleSize in
+    let subsampleSize = typeInferExpr env x.subsampleSize in
     unify env [info, infoTm subsampleSize] int (tyTm subsampleSize);
-    let maxPropagations = typeCheckExpr env x.maxPropagations in
+    let maxPropagations = typeInferExpr env x.maxPropagations in
     unify env [info, infoTm maxPropagations] int (tyTm maxPropagations);
     APF {x with particles = particles, subsample = subsample, subsampleSize = subsampleSize, maxPropagations = maxPropagations}
 

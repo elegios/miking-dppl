@@ -74,7 +74,7 @@ lang SimplePValGraphMethod = InferMethodBase
       , ("mcmc", tyseq_ (tytuple_ [tybool_, sampleType]))
       ] in
     let tyrun_ = ntyall_ instanceName (tyarrow_ tyinterface_ tyret_) in
-    let run = typeCheckExpr env x.run in
+    let run = typeInferExpr env x.run in
     unify env [infoTm run] tyrun_ (tyTm run);
     SimplePValGraph {x with run = run}
 

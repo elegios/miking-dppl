@@ -1,0 +1,5 @@
+include_rules
+
+: main.mc |> mi compile %f --output %o |> graph
+: foreach *.dppl | graph |> ./%i %f %o |> %B.exe
+: foreach *.exe |> ./%f | tee %o |> %B.out
