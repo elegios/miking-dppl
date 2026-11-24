@@ -180,8 +180,12 @@ let run : all acc. all dAcc. all a. Config a acc dAcc -> (State -> a) -> use Run
         let priorWeight = deref state.priorWeight in
         let weightReused = deref state.weightReused in
         let prevWeightReused = deref state.prevWeightReused in
+        let likelihoodRatio =
+          if eqf (negf inf) proposalWeight
+          then negf inf
+          else mulf beta (subf proposalWeight prevWeight) in
         let logMhAcceptProb = minf 0. (addf (addf
-                    (mulf beta (subf proposalWeight prevWeight))
+                    likelihoodRatio
                     (subf weightReused prevWeightReused))
                     (subf (log (int2float prevTraceLength))
                               (log (int2float traceLength))))
