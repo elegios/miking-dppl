@@ -194,7 +194,7 @@ lang ODESolverMethod = PrettyPrint + TypeCheck + Sym + Eq + MethodHelper
     let rr = _typeCheckODESolverMethod env info tyState {
       stepSize = r.stepSize, add = r.add, smul = r.smul
     } in
-    let ok = typeCheckExpr env r.ok in
+    let ok = typeInferExpr env r.ok in
     unify env [info, infoTm ok]
       (ityarrow_ info tyState (ityarrow_ info tyState (TyBool {info = info})))
       (tyTm ok);
@@ -203,13 +203,13 @@ lang ODESolverMethod = PrettyPrint + TypeCheck + Sym + Eq + MethodHelper
     let rr = _typeCheckODESolverMethod env info tyState {
       stepSize = r.stepSize, add = r.add, smul = r.smul
     } in
-    let ok = typeCheckExpr env r.ok in
+    let ok = typeInferExpr env r.ok in
     unify env [info, infoTm ok]
       (ityarrow_ info tyState (ityarrow_ info tyState (TyBool {info = info})))
       (tyTm ok);
     EFEC { r with stepSize = rr.stepSize, add = rr.add, smul = rr.smul, ok = ok }
   | EFA r ->
-    let n = typeCheckExpr env r.n in
+    let n = typeInferExpr env r.n in
     unify env [info, infoTm n] (TyInt {info = info}) (tyTm n);
     let rr = _typeCheckODESolverMethod env info tyState {
       stepSize = r.stepSize, add = r.add, smul = r.smul
@@ -219,9 +219,9 @@ lang ODESolverMethod = PrettyPrint + TypeCheck + Sym + Eq + MethodHelper
   sem _typeCheckODESolverMethod env info tyState =| r ->
     let float = TyFloat {info = info} in
     let arrow = ityarrow_ info in
-    let stepSize = typeCheckExpr env r.stepSize in
-    let add = typeCheckExpr env r.add in
-    let smul = typeCheckExpr env r.smul in
+    let stepSize = typeInferExpr env r.stepSize in
+    let add = typeInferExpr env r.add in
+    let smul = typeInferExpr env r.smul in
     unify env [info, infoTm stepSize] float (tyTm stepSize);
     unify env [info, infoTm add]
       (arrow tyState (arrow tyState tyState)) (tyTm add);
@@ -233,10 +233,10 @@ lang ODESolverMethod = PrettyPrint + TypeCheck + Sym + Eq + MethodHelper
     let float = TyFloat {info = info} in
     let bool = TyBool {info = info} in
     let arrow = ityarrow_ info in
-    let stepSize = typeCheckExpr env r.stepSize in
-    let add = typeCheckExpr env r.add in
-    let smul = typeCheckExpr env r.smul in
-    let ok = typeCheckExpr env r.ok in
+    let stepSize = typeInferExpr env r.stepSize in
+    let add = typeInferExpr env r.add in
+    let smul = typeInferExpr env r.smul in
+    let ok = typeInferExpr env r.ok in
     unify env [info, infoTm stepSize] float (tyTm stepSize);
     unify env [info, infoTm add]
       (arrow tyState (arrow tyState tyState)) (tyTm add);

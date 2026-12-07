@@ -59,9 +59,9 @@ lang ImportanceSamplingMethod = InferMethodBase
   | Importance x ->
     let int = TyInt {info = info} in
     let bool = TyBool {info = info} in
-    let particles = typeCheckExpr env x.particles in
+    let particles = typeInferExpr env x.particles in
     unify env [info, infoTm particles] int (tyTm particles);
-    let earlyStop = typeCheckExpr env x.earlyStop in
+    let earlyStop = typeInferExpr env x.earlyStop in
     unify env [info, infoTm earlyStop] bool (tyTm earlyStop);
     Importance {x with particles = particles, earlyStop = earlyStop}
 

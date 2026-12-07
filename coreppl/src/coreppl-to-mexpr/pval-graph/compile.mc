@@ -120,13 +120,13 @@ lang SimplePValGraphCompiler
       -- of each type in the AST we've extracted, we'll remove it
       -- later and reuse what's bound outside, so what looks like an
       -- escape in the local AST isn't one in the larger AST. This
-      -- function is implements typeCheckExpr for TmDecl as normal,
+      -- function is implements typeInferExpr for TmDecl as normal,
       -- except it doesn't do this escape check.
       match tm with TmDecl x then
         match typeCheckDecl tyEnv x.decl with (tyEnv, decl) in
         let inexpr = typeCheckDeclIgnoreEscape tyEnv x.inexpr in
         TmDecl {x with decl = decl, inexpr = inexpr, ty = tyTm inexpr}
-      else typeCheckExpr tyEnv tm in
+      else typeInferExpr tyEnv tm in
     -- NOTE(vipa, 2025-12-02): This is regrettable, but it's kinda
     -- hard to substitute in correct types inside polymorphic
     -- functions that have been specialized. We want something better

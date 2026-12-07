@@ -200,15 +200,15 @@ lang Infer =
     else None ()
 
   -- Type check
-  sem typeCheckExpr (env : TCEnv) =
-  | TmInfer t ->
-    let model = typeCheckExpr env t.model in
+  sem typeCheckExpr (env : TCEnv) ty +=
+  | TmInfer t -> _checkInferred env ty (
+    let model = typeInferExpr env t.model in
     let tyRes = newvar env.currentLvl t.info in
     unify env [infoTm model]
       (ityarrow_ t.info (tyWithInfo t.info tyunit_) tyRes) (tyTm model);
     let method = typeCheckInferMethod env t.info tyRes t.method in
     TmInfer { t with model = model, method = method,
-                     ty = TyDist {info = t.info, ty = tyRes} }
+                     ty = TyDist {info = t.info, ty = tyRes} })
 
   -- ANF
   sem normalize (k : Expr -> Expr) =
@@ -299,19 +299,19 @@ lang Assume =
     else None ()
 
   -- Type check
-  sem typeCheckExpr (env : TCEnv) =
-  | TmAssume t ->
-    let dist = typeCheckExpr env t.dist in
+  sem typeCheckExpr (env : TCEnv) ty +=
+  | TmAssume t -> _checkInferred env ty (
+    let dist = typeInferExpr env t.dist in
     let tyRes = newvar env.currentLvl t.info in
     let distTy = TyDist { info = t.info, ty = tyRes } in
     unify env [infoTm dist] distTy (tyTm dist);
     let driftKernel =
       match t.driftKernel with Some dk then
-        let dk = typeCheckExpr env dk in
+        let dk = typeInferExpr env dk in
         unify env [infoTm dk] (tyarrow_ tyRes distTy) (tyTm dk);
         Some dk
       else None () in
-    TmAssume {t with dist = dist, ty = tyRes, driftKernel = driftKernel}
+    TmAssume {t with dist = dist, ty = tyRes, driftKernel = driftKernel})
 
   -- ANF
   sem normalize (k : Expr -> Expr) =
@@ -396,17 +396,17 @@ lang Observe =
     else None ()
 
   -- Type check
-  sem typeCheckExpr (env : TCEnv) =
-  | TmObserve t ->
-    let value = typeCheckExpr env t.value in
-    let dist = typeCheckExpr env t.dist in
+  sem typeCheckExpr (env : TCEnv) ty +=
+  | TmObserve t -> _checkInferred env ty (
+    let value = typeInferExpr env t.value in
+    let dist = typeInferExpr env t.dist in
     let tyDistRes = newvar env.currentLvl t.info in
     unify env [infoTm dist]
       (TyDist { info = t.info, ty = tyDistRes }) (tyTm dist);
     unify env [infoTm value] tyDistRes (tyTm value);
     TmObserve {{{ t with value = value }
                     with dist = dist }
-                    with ty = tyWithInfo t.info tyunit_ }
+                    with ty = tyWithInfo t.info tyunit_ })
 
   -- ANF
   sem normalize (k : Expr -> Expr) =
@@ -511,12 +511,12 @@ lang Weight =
     else None ()
 
   -- Type check
-  sem typeCheckExpr (env : TCEnv) =
-  | TmWeight t ->
-    let weight = typeCheckExpr env t.weight in
+  sem typeCheckExpr (env : TCEnv) ty +=
+  | TmWeight t -> _checkInferred env ty (
+    let weight = typeInferExpr env t.weight in
     unify env [infoTm weight] (TyFloat { info = t.info }) (tyTm weight);
     TmWeight {{ t with weight = weight }
-                  with ty = tyWithInfo t.info tyunit_ }
+                  with ty = tyWithInfo t.info tyunit_ })
 
   -- ANF
   sem normalize (k : Expr -> Expr) =
@@ -642,13 +642,13 @@ lang SolveODE =
     else None ()
 
   -- Type check
-  sem typeCheckExpr (env : TCEnv) =
-  | TmSolveODE t ->
+  sem typeCheckExpr (env : TCEnv) ty +=
+  | TmSolveODE t -> _checkInferred env ty (
     let tyState = newpolyvar env.currentLvl t.info in
     let method = typeCheckODESolverMethod env t.info tyState t.method in
-    let model = typeCheckExpr env t.model in
-    let init = typeCheckExpr env t.init in
-    let endTime = typeCheckExpr env t.endTime in
+    let model = typeInferExpr env t.model in
+    let init = typeInferExpr env t.init in
+    let endTime = typeInferExpr env t.endTime in
     let tyModel = newvar env.currentLvl t.info in
     let float = ityfloat_ t.info in
     let arrow = ityarrow_ t.info in
@@ -662,7 +662,7 @@ lang SolveODE =
                  model = model,
                  init = init,
                  endTime = endTime,
-                 ty = itytuple_ t.info [float, tyState] }
+                 ty = itytuple_ t.info [float, tyState] })
 
   -- ANF
   sem normalize (k : Expr -> Expr) =
@@ -791,9 +791,9 @@ lang Prune =
     TmPrune {{ t with dist = symbolizeExpr env t.dist}
                     with ty = symbolizeType env t.ty}
 
-  sem typeCheckExpr (env : TCEnv) =
-  | TmPrune t ->
-    let dist = typeCheckExpr env t.dist in
+  sem typeCheckExpr (env : TCEnv) ty +=
+  | TmPrune t -> _checkInferred env ty (
+    let dist = typeInferExpr env t.dist in
     let ty =
         match (inspectType (tyTm dist)) with TyDist ({ty=ty}&d) then
         switch inspectType ty
@@ -804,7 +804,7 @@ lang Prune =
         end
       else error "invalid Type for prune"
     in
-    TmPrune {t with dist = dist, ty = ty}
+    TmPrune {t with dist = dist, ty = ty})
 
   sem normalize (k : Expr -> Expr) =
   | TmPrune ({dist= dist} & t) ->
@@ -892,9 +892,9 @@ lang Pruned = Prune
   | TmDecl (x & {decl = DeclLet {body = TmPruned _}}) ->
     TmDecl {x with inexpr = cpsCont k x.inexpr}
 
-  sem typeCheckExpr (env : TCEnv) =
-  | TmPruned t ->
-    let prune = typeCheckExpr env t.prune in
+  sem typeCheckExpr (env : TCEnv) ty +=
+  | TmPruned t -> _checkInferred env ty (
+    let prune = typeInferExpr env t.prune in
     let ty =
         switch inspectType (tyTm prune)
         case TyPruneInt _ then
@@ -903,7 +903,7 @@ lang Pruned = Prune
           error "invalid Type for pruned"
         end
     in
-    TmPruned {t with prune = prune, ty = ty}
+    TmPruned {t with prune = prune, ty = ty})
 
   sem normalize (k : Expr -> Expr) =
   | TmPruned ({prune = prune} & t) ->
@@ -987,17 +987,17 @@ lang Cancel = Observe
                     with ty = symbolizeType env t.ty }
 
   -- Type check
-  sem typeCheckExpr (env : TCEnv) =
-  | TmCancel t ->
-    let value = typeCheckExpr env t.value in
-    let dist = typeCheckExpr env t.dist in
+  sem typeCheckExpr (env : TCEnv) ty +=
+  | TmCancel t -> _checkInferred env ty (
+    let value = typeInferExpr env t.value in
+    let dist = typeInferExpr env t.dist in
     let tyDistRes = newvar env.currentLvl t.info in
     unify env [infoTm dist]
       (TyDist { info = t.info, ty = tyDistRes }) (tyTm dist);
     unify env [infoTm value] tyDistRes (tyTm value);
     TmCancel {{{ t with value = value }
                     with dist = dist }
-                    with ty = tyWithInfo t.info tyunit_ }
+                    with ty = tyWithInfo t.info tyunit_ })
 
   -- ANF
   sem normalize (k : Expr -> Expr) =
@@ -1127,21 +1127,21 @@ lang Diff =
     else None ()
 
   -- Type check
-  sem typeCheckExpr (env : TCEnv) =
-  | TmDiff t ->
+  sem typeCheckExpr (env : TCEnv) ty +=
+  | TmDiff t -> _checkInferred env ty (
     -- NOTE(oerikss, 2025-02-28): The type of `diff` here is more flexible than
     -- we can allows in the end. We therefore need to make a pass after type
     -- checking to assert that the differentiated functions maps a vector of
     -- floats to a vector of floats.
-    let fn = typeCheckExpr env t.fn in
-    let arg = typeCheckExpr env t.arg in
-    let darg = typeCheckExpr env t.darg in
+    let fn = typeInferExpr env t.fn in
+    let arg = typeInferExpr env t.arg in
+    let darg = typeInferExpr env t.darg in
     let tyParam = newpolyvar env.currentLvl t.info in
     let tyRes = newpolyvar env.currentLvl t.info in
     unify env [infoTm t.fn] (ityarrow_ (infoTm fn) tyParam tyRes) (tyTm fn);
     unify env [infoTm t.arg] tyParam (tyTm arg);
     unify env [infoTm t.darg] tyParam (tyTm darg);
-    TmDiff { t with fn = fn, arg = arg, darg = darg, ty = tyRes }
+    TmDiff { t with fn = fn, arg = arg, darg = darg, ty = tyRes })
 
   -- ANF
   sem normalize (k : Expr -> Expr) =
@@ -1281,9 +1281,9 @@ lang Delay =
     TmDelay {{ t with dist = symbolizeExpr env t.dist}
                     with ty = symbolizeType env t.ty}
 
-  sem typeCheckExpr (env : TCEnv) =
-  | TmDelay t ->
-    let dist = typeCheckExpr env t.dist in
+  sem typeCheckExpr (env : TCEnv) ty +=
+  | TmDelay t -> _checkInferred env ty (
+    let dist = typeInferExpr env t.dist in
     let ty =
         match (inspectType (tyTm dist)) with TyDist ({ty=ty}&d) then
         switch inspectType ty
@@ -1298,7 +1298,7 @@ lang Delay =
         end
       else error "invalid Type for delay"
     in
-    TmDelay {t with dist = dist, ty = ty}
+    TmDelay {t with dist = dist, ty = ty})
 
   sem normalize (k : Expr -> Expr) =
   | TmDelay ({dist= dist} & t) ->
@@ -1397,9 +1397,9 @@ lang Delayed = Delay
   | TmDecl (x & {decl = DeclLet {body = TmDelayed _}}) ->
     TmDecl {x with inexpr = cpsCont k x.inexpr}
 
-  sem typeCheckExpr (env : TCEnv) =
-  | TmDelayed t ->
-    let delay = typeCheckExpr env t.delay in
+  sem typeCheckExpr (env : TCEnv) ty +=
+  | TmDelayed t -> _checkInferred env ty (
+    let delay = typeInferExpr env t.delay in
     let ty =
         switch inspectType (tyTm delay)
         case TyDelayInt _ then
@@ -1412,7 +1412,7 @@ lang Delayed = Delay
           error "invalid Type for delayed"
         end
     in
-    TmDelayed {t with delay = delay, ty = ty}
+    TmDelayed {t with delay = delay, ty = ty})
 
   sem normalize (k : Expr -> Expr) =
   | TmDelayed ({delay = delay} & t) ->

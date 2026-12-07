@@ -120,7 +120,7 @@ lang LightweightMCMCMethod = InferMethodBase + Assume
     let int = TyInt {info = info} in
     let float = TyFloat {info = info} in
     let continueState = newmonovar env.currentLvl info in
-    let continue = typeCheckExpr env t.continue in
+    let continue = typeInferExpr env t.continue in
     let sampleInfo = tyrecord_
       [ ("weight", float)
       , ("priorWeight", float)
@@ -130,12 +130,12 @@ lang LightweightMCMCMethod = InferMethodBase + Assume
       , tyarrows_ [continueState, sampleInfo, sampleType, tytuple_ [continueState, bool]]
       ] in
     unify env [info, infoTm continue] continueType (tyTm continue);
-    let temperature = typeCheckExpr env t.temperature in
+    let temperature = typeInferExpr env t.temperature in
     let temperatureType = tyarrow_ continueState float in
     unify env [info, infoTm temperature] temperatureType (tyTm temperature);
     let debugState = newmonovar env.currentLvl info in
-    let debug = typeCheckExpr env t.debug in
-    let maxInitReSamp = typeCheckExpr env t.maxInitReSamp in
+    let debug = typeInferExpr env t.debug in
+    let maxInitReSamp = typeInferExpr env t.maxInitReSamp in
     let debugInfo = tyrecord_
       [ ("accepted", bool)
       , ("prevWeight", float)
@@ -146,9 +146,9 @@ lang LightweightMCMCMethod = InferMethodBase + Assume
       , tyarrows_ [debugState, debugInfo, debugState]
       ] in
     unify env [info, infoTm debug] debugType (tyTm debug);
-    let keepSample = typeCheckExpr env t.keepSample in
+    let keepSample = typeInferExpr env t.keepSample in
     unify env [info, infoTm keepSample] (tyarrow_ int bool) (tyTm keepSample);
-    let resampleBehavior = typeCheckExpr env t.resampleBehavior in
+    let resampleBehavior = typeInferExpr env t.resampleBehavior in
     let resampleBehaviorType = tyarrows_
       [continueState, int, tytuple_ [continueState, tytuple_[tyseq_ bool, int]]]
     in

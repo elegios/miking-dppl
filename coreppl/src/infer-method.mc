@@ -196,7 +196,7 @@ lang InferMethodBase =
   sem typeCheckInferMethod env info sampleType =
   | Default { runs = runs } ->
     let int = TyInt {info = info} in
-    let runs = typeCheckExpr env runs in
+    let runs = typeInferExpr env runs in
     unify env [info, infoTm runs] int (tyTm runs);
     Default { runs = runs }
 

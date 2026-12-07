@@ -34,9 +34,9 @@ lang NaiveMCMCMethod = InferMethodBase
   sem typeCheckInferMethod env info sampleType =
   | NaiveMCMC t ->
     let int = TyInt {info = info} in
-    let iterations = typeCheckExpr env t.iterations in
+    let iterations = typeInferExpr env t.iterations in
     unify env [info, infoTm iterations] int (tyTm iterations);
-    let maxInitReSamp = typeCheckExpr env t.maxInitReSamp in
+    let maxInitReSamp = typeInferExpr env t.maxInitReSamp in
     NaiveMCMC { t with
       iterations = iterations
     , maxInitReSamp = maxInitReSamp
