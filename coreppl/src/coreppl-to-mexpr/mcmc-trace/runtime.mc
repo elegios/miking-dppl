@@ -140,6 +140,11 @@ let run : all a. Unknown -> (State -> a) -> use RuntimeDistBase in Dist a =
     let weight = deref state.weight in
     let iter = subi runs 1 in
 
+    (if eqi 0 (deref state.traceLength) then
+       printErrorLn "This model appears to not have any `assume`s, which is a requirement for this inference method.";
+       exit 1
+     else ());
+
     -- Sample the rest
     let res = mh [weight] [sample] iter in
 

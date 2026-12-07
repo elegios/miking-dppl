@@ -247,6 +247,11 @@ let run : all acc. all dAcc. all a. Config a acc dAcc -> (State -> a) -> use Run
   let weight = deref state.weight in
   let priorWeight = deref state.priorWeight in
 
+  (if eqi 0 (deref state.traceLength) then
+     printErrorLn "This model appears to not have any `assume`s, which is a requirement for this inference method.";
+     exit 1
+   else ());
+
   let iter = 0 in
   let samples = if config.keepSample iter then [sample] else [] in
 
