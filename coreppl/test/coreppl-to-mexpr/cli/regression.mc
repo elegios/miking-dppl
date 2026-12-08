@@ -8,7 +8,7 @@ include "stats.mc"
 
 mexpr
 
-let s = 0.3 in
+let s = 0.35 in
 let e = eqRegression s s in
 let rhs = regressionTruth in
 let r = resRegression in

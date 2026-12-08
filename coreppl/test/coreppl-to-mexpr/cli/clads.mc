@@ -12,7 +12,7 @@ mexpr
 -- Synthetic data --
 --------------------
 
-let en = eqCladsSynthetic 1e0 2e0 in
+let en = eqCladsSynthetic 1e0 2.5 in
 let e = eqCladsSyntheticMean 1e0 in
 let rhs = cladsSyntheticTruth in
 let r = resCladsSynthetic in
