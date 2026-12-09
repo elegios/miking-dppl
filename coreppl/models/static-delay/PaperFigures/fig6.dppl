@@ -9,7 +9,7 @@ let r1 = assume (Normal v3 v2) in
 let r2 = assume (Normal v1 v2) in
 let l = [r1,r2] in
 iter (lam o.
-  let i = assume (Categorical v4) in
+  let i = assume (Categorical 0 v4) in
   let mu = get l i in
   observe o (Normal mu v3)) obs;
 let ret = get l x in ret

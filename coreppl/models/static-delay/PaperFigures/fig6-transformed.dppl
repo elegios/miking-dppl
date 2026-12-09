@@ -14,7 +14,7 @@ let #var"1" =
   iter
     (lam o.
        let i = assume
-           (Categorical
+           (Categorical 0
               v4) in
        let prMargP = deref (get (deref paramI) i) in
        let margMu =

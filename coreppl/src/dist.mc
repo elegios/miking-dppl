@@ -349,6 +349,16 @@ lang CategoricalDist = Dist
   sem distName =
   | DCategorical _ -> "Categorical"
 
+  -- base is not an Expr, so the generic printing would omit it
+  sem pprintCode (indent : Int) (env : PprintEnv) =
+  | TmDist {dist = DCategorical d} ->
+    let aindent = pprintIncr indent in
+    match printArgs aindent env [int_ d.base, d.p] with (env, params) in
+    if lti (length params) env.optSingleLineLimit then
+      (env, join ["Categorical ", params])
+    else
+      (env, join ["Categorical", pprintNewline aindent, params])
+
   sem eqExprH (env : EqEnv) (free : EqEnv) (lhs : Expr) =
   | TmDist {dist = DCategorical r} ->
     match lhs with TmDist {dist = DCategorical l} then
@@ -762,7 +772,7 @@ utest mexprToString tmBinomial with strJoin "\n" [
 ] using eqString in
 
 utest mexprToString tmCategorical with strJoin "\n" [
-  "Categorical [ 0.3, 0.2, 0.5 ]"
+  "Categorical 0 [ 0.3, 0.2, 0.5 ]"
 ] using eqString in
 
 utest mexprToString tmChiSquare with strJoin "\n" [

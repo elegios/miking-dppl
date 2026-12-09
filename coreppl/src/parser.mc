@@ -216,8 +216,11 @@ lang DPPLKeywordMaker = DPPLParser + KeywordMaker + KeywordMakerOpaque
     , ty = TyUnknown {info = info}
     , info = info
     })
-  | "Categorical" -> Some (1, lam lst. TmDist
-    { dist = DCategorical {p = get lst 0, base = 0}
+  | "Categorical" -> Some (2, lam lst. TmDist
+    { dist = DCategorical
+      { base = match get lst 0 with TmConst {val = CInt {val = base}} then base
+               else errorSingle [infoTm (get lst 0)] "The base of a Categorical must be an integer literal"
+      , p = get lst 1 }
     , ty = TyUnknown {info = info}
     , info = info
     })

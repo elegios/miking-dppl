@@ -1643,14 +1643,14 @@ with strJoin "\n" [
 utest mexprPPLToString tmPrune
 with strJoin "\n" [
   "prune",
-  "  (Categorical [ 0.5, 0.3, 0.2 ])"
+  "  (Categorical 0 [ 0.5, 0.3, 0.2 ])"
 ] using eqString else _toStr in
 
 utest mexprPPLToString tmPruned
 with strJoin "\n" [
   "pruned",
   "  (prune",
-  "     (Categorical [ 0.5, 0.3, 0.2 ]))"
+  "     (Categorical 0 [ 0.5, 0.3, 0.2 ]))"
 ] using eqString else _toStr in
 
 utest mexprPPLToString tmCancel
@@ -1663,14 +1663,14 @@ with strJoin "\n" [
 utest mexprPPLToString tmDelay
 with strJoin "\n" [
   "delay",
-  "  (Categorical [ 0.5, 0.3, 0.2 ])"
+  "  (Categorical 0 [ 0.5, 0.3, 0.2 ])"
 ] using eqString else _toStr in
 
 utest mexprPPLToString tmDelayed
 with strJoin "\n" [
   "delayed",
   "  (delay",
-  "     (Categorical [ 0.5, 0.3, 0.2 ]))"
+  "     (Categorical 0 [ 0.5, 0.3, 0.2 ]))"
 ] using eqString else _toStr in
 
 --------------------

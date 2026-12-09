@@ -1913,7 +1913,7 @@ in
 -- able to spot rewrite opportunities.
 utest transform
   [ "let draw = lam x. assume (Normal x 1.0) in"
-  , "get [draw 0.0, draw 1.0] (assume (Categorical [0.5, 0.5]))"
+  , "get [draw 0.0, draw 1.0] (assume (Categorical 0 [0.5, 0.5]))"
   ]
 with strJoin "\n"
   [ "let draw = lam x."
@@ -1922,7 +1922,7 @@ with strJoin "\n"
   , "  (px_map"
   , "     (get [ draw 0.,"
   , "          draw 1. ])"
-  , "     (px_assume (px_pure (Categorical [ 0.5, 0.5 ]))))"
+  , "     (px_assume (px_pure (Categorical 0 [ 0.5, 0.5 ]))))"
   ]
 using eqString
 else printFailure
@@ -2598,7 +2598,7 @@ else printFailure
 in
 
 utest transform
-  [ "switch assume (Categorical [0.25, 0.25, 0.25, 0.25])"
+  [ "switch assume (Categorical 0 [0.25, 0.25, 0.25, 0.25])"
   , "case 0 then 0"
   , "case 1 then 1"
   , "case 2 then 2"
@@ -2606,7 +2606,8 @@ utest transform
   , "end"
   ]
 with strJoin "\n"
-  [ "let #var\"X\" = px_assume (px_pure (Categorical [ 0.25, 0.25, 0.25, 0.25 ]))"
+  [ "let #var\"X\" ="
+  , "  px_assume (px_pure (Categorical 0 [ 0.25, 0.25, 0.25, 0.25 ]))"
   , "in"
   , "px_map"
   , "  (/-temp-/lam x."
@@ -2666,7 +2667,7 @@ in
 utest transform
   [ "let x = if assume (Bernoulli 0.5) then (1, 2) else (2, 3) in"
   , "match x with (a, _) in"
-  , "addi a (assume (Categorical [0.5, 0.5]))"
+  , "addi a (assume (Categorical 0 [0.5, 0.5]))"
   ]
 with strJoin "\n"
 
@@ -2687,7 +2688,7 @@ with strJoin "\n"
   , "        px_map"
   , "          (/-temp-/lam x3."
   , "             addi field x3)"
-  , "          (px_assume (px_pure (Categorical [ 0.5, 0.5 ]))))"
+  , "          (px_assume (px_pure (Categorical 0 [ 0.5, 0.5 ]))))"
   , "     (px_assume (px_pure (Bernoulli 0.5))))"
   ]
 using eqString
