@@ -171,10 +171,7 @@ lang RuntimeDistElementary = RuntimeDistBase
   | DistNormal t -> unsafeCoerce (normalLogPdf t.mu t.sigma)
   | DistGeometric t -> unsafeCoerce (geometricLogPmf t.p)
   | DistParetoType2 t -> unsafeCoerce (paretoType2LogPdf t.mu t.lambda t.alpha)
-  | DistMultinomial t ->
-    unsafeCoerce (lam o.
-      if eqi t.n (foldl1 addi o) then multinomialLogPmf t.p o
-      else negf inf)
+  | DistMultinomial t -> unsafeCoerce (multinomialLogPmf t.p t.n)
   | DistNegBinomial t -> unsafeCoerce (negBinomialLogPmf t.alpha t.beta)
   | DistPoisson t -> unsafeCoerce (poissonLogPmf t.lambda)
   | DistTreeInferenceCategorical t -> unsafeCoerce (treeInferenceCategoricalLogPmf t.p t.pairSets)
