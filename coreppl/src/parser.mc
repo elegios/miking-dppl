@@ -217,7 +217,7 @@ lang DPPLKeywordMaker = DPPLParser + KeywordMaker + KeywordMakerOpaque
     , info = info
     })
   | "Categorical" -> Some (1, lam lst. TmDist
-    { dist = DCategorical {p = get lst 0}
+    { dist = DCategorical {p = get lst 0, base = 0}
     , ty = TyUnknown {info = info}
     , info = info
     })

@@ -55,9 +55,9 @@ lang TransformDist = TransformDistBase + InferenceInterface
   | DBinomial { n = n, theta = theta } ->
     let cname = _getConExn "DistBinomial" (_getLangEnvExn "RuntimeDist" env.env) in
     i (nconapp_ cname (i (autoty_record_ [("n", n), ("theta", theta)])))
-  | DCategorical { p = p } ->
+  | DCategorical { p = p, base = base } ->
     let cname = _getConExn "DistCategorical" (_getLangEnvExn "RuntimeDist" env.env) in
-    i (nconapp_ cname (i (autoty_record_ [("p", p)])))
+    i (nconapp_ cname (i (autoty_record_ [("p", p), ("base", i (int_ base))])))
   | DChiSquare { nu = nu } ->
     let cname = _getConExn "DistChiSquare" (_getLangEnvExn "RuntimeDist" env.env) in
     i (nconapp_ cname (i (autoty_record_ [("nu", nu)])))

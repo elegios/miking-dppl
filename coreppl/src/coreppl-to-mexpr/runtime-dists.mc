@@ -81,7 +81,7 @@ lang RuntimeDistElementary = RuntimeDistBase
   | DistBeta {alpha : Float, beta : Float}
   | DistBetaBinomial {n:Int, alpha: Float, beta: Float}
   | DistBinomial {n : Int, theta : Float}
-  | DistCategorical {p : [Float]}
+  | DistCategorical {p : [Float], base : Int}
   | DistChiSquare {nu : Float}
   | DistDirichlet {a : [Float]}
   | DistExponential {beta : Float}
@@ -104,7 +104,8 @@ lang RuntimeDistElementary = RuntimeDistBase
   | DistBeta t -> unsafeCoerce (betaSample t.alpha t.beta)
   | DistBetaBinomial t -> unsafeCoerce (betaBinomialSample t.n t.alpha t.beta)
   | DistBinomial t -> unsafeCoerce (binomialSample t.n t.theta)
-  | DistCategorical t -> unsafeCoerce (categoricalSample t.p)
+  -- mi-stats' categorical is 1-based
+  | DistCategorical t -> unsafeCoerce (addi (subi (categoricalSample t.p) 1) t.base)
   | DistChiSquare t -> unsafeCoerce (chiSquareSample t.nu)
   | DistDirichlet t -> unsafeCoerce (dirichletSample t.a)
   | DistExponential t -> unsafeCoerce (exponentialSample t.beta)
@@ -163,7 +164,9 @@ lang RuntimeDistElementary = RuntimeDistBase
   | DistBeta t -> unsafeCoerce (betaLogPdf t.alpha t.beta)
   | DistBetaBinomial t -> unsafeCoerce (betaBinomialLogPmf t.n t.alpha t.beta)
   | DistBinomial t -> unsafeCoerce (binomialLogPmf t.n t.theta)
-  | DistCategorical t -> unsafeCoerce (categoricalLogPmf t.p)
+  | DistCategorical t ->
+    let f = categoricalLogPmf t.p in
+    unsafeCoerce (lam x. f (addi (subi x t.base) 1))
   | DistChiSquare t -> unsafeCoerce (chiSquareLogPdf t.nu)
   | DistDirichlet t -> unsafeCoerce (dirichletLogPdf t.a)
   | DistExponential t -> unsafeCoerce (exponentialLogPdf t.beta)

@@ -3741,7 +3741,7 @@ utest _typeOf [(_x, fltX []), (_y, fltX [])] (dist_ (DGamma {k = x, rate = y}))
   using eq else onFail
 in
 
-utest _typeOf [(_x, tyseq_ (fltX []))] (dist_ (DCategorical {p = x}))
+utest _typeOf [(_x, tyseq_ (fltX []))] (dist_ (DCategorical {p = x, base = 0}))
   with Right (_D, tydist_ tyint_)
   using eq else onFail
 in

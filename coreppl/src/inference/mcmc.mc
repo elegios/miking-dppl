@@ -40,11 +40,12 @@ lang AutoDriftKernel = Assume + DistAll
       ([nulet_ argName args.p], withInfo x.info (nvar_ argName))
     with (shared, p) in
     let prevName = nameSym "x" in
-    let driftP = set_ p (nvar_ prevName) (float_ 0.0) in
-    let driftP = map_ (ulam_ "p" (divf_ (var_ "p") (subf_ (float_ 1.) (get_ p (nvar_ prevName))))) driftP in
+    let prevIdx = subi_ (nvar_ prevName) (int_ args.base) in
+    let driftP = set_ p prevIdx (float_ 0.0) in
+    let driftP = map_ (ulam_ "p" (divf_ (var_ "p") (subf_ (float_ 1.) (get_ p prevIdx)))) driftP in
     { shared = shared
-    , distribution = TmDist {x with dist = DCategorical {p = p}}
-    , driftKernelF = withInfo x.info (nulam_ prevName (dist_ (DCategorical {p = driftP})))
+    , distribution = TmDist {x with dist = DCategorical {args with p = p}}
+    , driftKernelF = withInfo x.info (nulam_ prevName (dist_ (DCategorical {args with p = driftP})))
     }
 
   sem chooseKernelDist : Expr -> Expr -> Dist -> Option Expr

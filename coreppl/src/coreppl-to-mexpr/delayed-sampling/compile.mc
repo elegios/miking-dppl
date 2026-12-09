@@ -111,7 +111,8 @@ lang TransformDsDist = TransformDist + MExprPPL +DPPLParser
         (mu, float_ 1.,float_ 0.) in
     let sigma = match assignDCons env runtimeDelayEnv sigma with Some x then x else (conapp runtimeDelayEnv "DelayedGraph_FloatParam" sigma) in
     i (conapp runtimeDelayEnv "DelayedGraph_DsDistNormal" (i (autoty_record_ [("mu", res.0), ("sigma", sigma), ("meanScale", res.1), ("meanOffset",res.2)])))
-  | DCategorical {p = p} ->
+  | DCategorical {p = p, base = base} ->
+    if neqi base 0 then error "Delayed sampling is only supported for Categorical with base 0" else
     let p = match assignDCons env runtimeDelayEnv p with Some x then x else (conapp runtimeDelayEnv "DelayedGraph_SeqFParam" p) in
     i (conapp runtimeDelayEnv "DelayedGraph_DsDistCategorical" (i (autoty_record_ [("p", p)])))
   | DUniform {alpha = a, beta = b} ->

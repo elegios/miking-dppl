@@ -329,7 +329,7 @@ lang DelayedSampling = DelayedGraph
   | DsDistBernoulli t -> DistBernoulli {p = value (unsafeCoerce sampleT) t.p}
   | DsDistBeta t -> DistBeta {alpha = value (unsafeCoerce sampleT) t.alpha, beta = value (unsafeCoerce sampleT) t.beta}
   | DsDistNormal t -> DistNormal {mu = addf t.meanOffset (mulf t.meanScale (value (unsafeCoerce sampleT) t.mu)), sigma = value (unsafeCoerce sampleT)  t.sigma}
-  | DsDistCategorical t -> DistCategorical { p = value (unsafeCoerce sampleT) t.p}
+  | DsDistCategorical t -> DistCategorical { p = value (unsafeCoerce sampleT) t.p, base = 0}
   | DsDistPoisson t -> DistPoisson {lambda = mulf t.scale (value (unsafeCoerce sampleT) t.lambda)}
   | DsDistBinomial t -> DistBinomial {n = value (unsafeCoerce sampleT) t.n, theta = value (unsafeCoerce sampleT) t.theta}
   | DsDistUniform t -> DistUniform {alpha = value (unsafeCoerce sampleT) t.alpha, beta = value (unsafeCoerce sampleT) t.beta}

@@ -202,7 +202,8 @@ lang ConjugatePrior = CorePPL + MExprAst + MExprPPL + PBNGraph
   sem isConjugatePrior pid =
   | (DBernoulli _, DBeta _) -> true
   | (DNormal d1, DNormal _) -> match d1.mu with TmVar v in nameEq v.ident pid
-  | (DCategorical _, DDirichlet _) -> true
+  -- The conjugate update assumes 0-based outcomes; otherwise just don't transform
+  | (DCategorical d, DDirichlet _) -> eqi d.base 0
   | _ -> false
 
   -- check if two distributions family is equivalent

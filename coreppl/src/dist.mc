@@ -335,7 +335,8 @@ end
 lang CategoricalDist = Dist
   syn Dist =
   -- p has type [Float]: the list of probabilities
-  | DCategorical { p : Expr }
+  -- base is the outcome of the first category (0 or 1)
+  | DCategorical { p : Expr, base : Int }
 
   sem smapAccumL_Dist_Expr f acc =
   | DCategorical t ->
@@ -347,6 +348,12 @@ lang CategoricalDist = Dist
 
   sem distName =
   | DCategorical _ -> "Categorical"
+
+  sem eqExprH (env : EqEnv) (free : EqEnv) (lhs : Expr) =
+  | TmDist {dist = DCategorical r} ->
+    match lhs with TmDist {dist = DCategorical l} then
+      if eqi l.base r.base then eqExprH env free l.p r.p else None ()
+    else None ()
 end
 
 lang ChiSquareDist = Dist
@@ -646,7 +653,7 @@ let binomial_ = use BinomialDist in
   lam n. lam theta. dist_ (DBinomial {n = n, theta = theta})
 
 let categorical_ = use CategoricalDist in
-  lam p. dist_ (DCategorical {p = p})
+  lam base. lam p. dist_ (DCategorical {p = p, base = base})
 
 let chiSquare_ = use ChiSquareDist in
   lam nu. dist_ (DChiSquare {nu = nu})
@@ -717,7 +724,7 @@ let tmBernoulli = bern_ (float_ 0.5) in
 let tmBeta = beta_ (float_ 1.0) (float_ 2.0) in
 let tmBinomial = binomial_ (int_ 5) (float_ 0.5) in
 let tmCategorical =
-  categorical_ (seq_ [float_ 0.3, float_ 0.2, float_ 0.5]) in
+  categorical_ 0 (seq_ [float_ 0.3, float_ 0.2, float_ 0.5]) in
 let tmChiSquare = chiSquare_ (float_ 1.0) in
 let tmDirichlet = dirichlet_ (seq_ [float_ 1.3, float_ 1.3, float_ 1.5]) in
 let tmEmpirical = empirical_ (seq_ [
@@ -835,9 +842,9 @@ utest eqExpr tmBinomial (binomial_ (int_ 4) (float_ 0.5)) with false in
 
 utest tmCategorical with tmCategorical using eqExpr in
 utest eqExpr tmCategorical
-  (categorical_ (seq_ [float_ 0.2, float_ 0.2, float_ 0.5])) with false in
+  (categorical_ 0 (seq_ [float_ 0.2, float_ 0.2, float_ 0.5])) with false in
 utest eqExpr tmCategorical
-  (categorical_ (seq_ [float_ 0.3, float_ 0.2, float_ 0.6])) with false in
+  (categorical_ 0 (seq_ [float_ 0.3, float_ 0.2, float_ 0.6])) with false in
 
 utest tmChiSquare with tmChiSquare using eqExpr in
 utest eqExpr tmChiSquare (chiSquare_ (float_ 2.0)) with false in
@@ -920,7 +927,7 @@ utest smap_Expr_Expr mapVar tmBinomial with binomial_ tmVar tmVar using eqExpr i
 utest sfold_Expr_Expr foldToSeq [] tmBinomial
 with [ float_ 0.5, int_ 5] using eqSeq eqExpr in
 
-utest smap_Expr_Expr mapVar tmCategorical with categorical_ tmVar using eqExpr in
+utest smap_Expr_Expr mapVar tmCategorical with categorical_ 0 tmVar using eqExpr in
 utest sfold_Expr_Expr foldToSeq [] tmCategorical
 with [ seq_ [float_ 0.3, float_ 0.2, float_ 0.5] ] using eqSeq eqExpr in
 
@@ -1045,7 +1052,7 @@ utest _anf tmBeta with bind_ (ulet_ "t" tmBeta) (var_ "t") using eqExpr in
 utest _anf tmBinomial with bind_ (ulet_ "t" tmBinomial) (var_ "t") using eqExpr in
 utest _anf tmCategorical with bindall_ [
   ulet_ "t" (seq_ [float_ 0.3, float_ 0.2, float_ 0.5]),
-  ulet_ "t1" (categorical_ (var_ "t"))](
+  ulet_ "t1" (categorical_ 0 (var_ "t"))](
   var_ "t1"
 ) using eqExpr in
 utest _anf tmChiSquare with bind_ (ulet_ "t" tmChiSquare) (var_ "t") using eqExpr in
