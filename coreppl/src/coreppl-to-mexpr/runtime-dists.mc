@@ -6,7 +6,6 @@ include "ext/math-ext.mc"
 include "seq.mc"
 include "map.mc"
 include "float.mc"
-include "ext/dist-ext.mc"
 include "mi-stats::stats.mc"
 
 -- Weiner process

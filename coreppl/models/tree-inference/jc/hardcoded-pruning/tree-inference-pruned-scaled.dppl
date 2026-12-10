@@ -1,6 +1,5 @@
 include "matrix.mc"
 include "ext/matrix-ext.mc"
-include "ext/dist-ext.mc"
 
 type Tree
 con Leaf : {age: Float, msg: [[Float]]} -> Tree
